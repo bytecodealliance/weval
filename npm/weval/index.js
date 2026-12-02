@@ -1,44 +1,32 @@
 import { endianness } from "node:os";
 import { fileURLToPath } from "node:url";
-import { dirname, join, parse } from "node:path";
+import { dirname, join } from "node:path";
 import { platform, arch } from "node:process";
-import { mkdir, chmod } from "node:fs/promises";
-import { existsSync, createWriteStream } from "node:fs";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
+import { existsSync } from "node:fs";
 
-import * as tar from "tar";
-import { unzipSync } from "fflate";
-import xz from "@napi-rs/lzma/xz";
+import { extractBinary } from "./archive.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const TAG = "v0.5.1";
 
-async function decompressArchive(buf, assetSuffix, exeDir, exeName) {
-  if (assetSuffix === "tar.xz") {
-    const tarBuf = await xz.decompress(buf);
-    await pipeline(
-      Readable.from(Buffer.from(tarBuf)),
-      tar.extract({
-        cwd: exeDir,
-        strip: 1,
-        filter: (filePath) => parse(filePath).base === exeName,
-      })
-    );
-  } else {
-    const entries = unzipSync(buf);
-    const match = Object.entries(entries).find(
-      ([name]) => parse(name).base === exeName
-    );
-    if (!match) {
-      console.error(`Could not find ${exeName} inside the downloaded archive`);
-      process.exit(1);
+// Temporary download directories older than this are assumed to be left over
+// from an interrupted install, rather than belonging to one still in progress.
+const STALE_DOWNLOAD_MS = 60 * 60 * 1000;
+
+async function removeStaleDownloads(exeDir) {
+  const now = Date.now();
+  for (const name of await readdir(exeDir)) {
+    if (!name.startsWith("download-")) continue;
+    const dir = join(exeDir, name);
+    try {
+      if (now - (await stat(dir)).mtimeMs > STALE_DOWNLOAD_MS) {
+        await rm(dir, { recursive: true, force: true });
+      }
+    } catch {
+      // Another process may have removed it already.
     }
-    const [, content] = match;
-    const exe = join(exeDir, exeName);
-    await pipeline(Readable.from(Buffer.from(content)), createWriteStream(exe));
-    await chmod(exe, 0o755);
   }
 }
 
@@ -84,7 +72,17 @@ async function getWeval() {
   }
   const buf = new Uint8Array(await data.arrayBuffer());
 
-  await decompressArchive(buf, assetSuffix, exeDir, exeName);
+  await removeStaleDownloads(exeDir);
+
+  // Publish the executable only after it is completely written.
+  const tempDir = await mkdtemp(join(exeDir, "download-"));
+  try {
+    const tempExe = join(tempDir, exeName);
+    await extractBinary(buf, assetSuffix, exeName, tempExe);
+    await rename(tempExe, exe);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 
   return exe;
 }

@@ -9,7 +9,7 @@
   "dependencies": {
     "@napi-rs/lzma": "^1.1.2",
     "fflate": "^0.8.3",
-    "tar": "^7.5.19"
+    "tar-stream": "^3.3.0"
   },
   "main": "index.js",
   "engines": {
