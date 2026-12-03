@@ -41,20 +41,17 @@ appending the specialized functions and filling in function pointers in
 
 See the API in `include/weval.h` for more.
 
-### Releasing Checklist
+### Releasing
 
-- Bump the version in `Cargo.toml` and `cargo check` to ensure `Cargo.lock` is
-  updated as well.
-- Bump the tag version (`TAG` constant) in `npm/weval/index.js`.
-- Bump the npm package version in `npm/weval/package.json`.
-- Run `npm i` in `npm/weval/` to ensure the `package-lock.json` file is
-  updated.
-
-- Commit all of this as a "version bump" PR.
-- Push it to `main` and ensure CI completes successfully.
-- Tag as `v0.x.y` and push that tag.
-- `cargo publish` from the root.
-- `npm publish` from `npm/weval/`.
+1. Run the [Create release PR](.github/workflows/create-release-pr.yml)
+   workflow from the Actions tab with the version to release (ex. `0.6.0`, or
+   `0.6.0-rc.0` for a prerelease). It opens a PR that bumps the version in
+   `Cargo.toml`, `Cargo.lock` and `npm/weval/`, and updates `CHANGELOG.md`.
+2. Review and merge the PR.
+3. [Tag release](.github/workflows/tag-release.yml) then tags the merge commit
+   as `v<version>` and starts the [Release](.github/workflows/release.yml)
+   workflow on it, which creates the GitHub release and publishes to crates.io
+   and npm.
 
 ### Further Details
 

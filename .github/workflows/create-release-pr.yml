@@ -1,0 +1,72 @@
+name: Create release PR
+
+# Opens a PR that bumps the version and updates CHANGELOG.md. Merging it tags
+# the release (tag-release.yml), which builds and publishes it (release.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without a leading `v` (ex. `0.6.0`, `0.6.0-rc.0`)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  create-release-pr:
+    # Releases are only cut from the default branch.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      # To push the release branch and open the PR.
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # git-cliff needs the history and tags since the last release.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+        with:
+          tool: git-cliff,cargo-edit
+          fallback: cargo-binstall
+
+      # `cargo set-version` rejects anything that isn't a semver version, so
+      # the input is validated before it's used anywhere else.
+      - name: Bump version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cargo set-version "$VERSION"
+          cd npm/weval
+          # The `version` script runs an `update.js` that doesn't exist.
+          npm version "$VERSION" --no-git-tag-version --ignore-scripts
+          sed -i "s/^const TAG = \".*\";$/const TAG = \"v$VERSION\";/" index.js
+
+      - name: Update changelog
+        env:
+          # Lets git-cliff look up the PR and author of each commit.
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: git cliff --unreleased --tag "v$VERSION" --prepend CHANGELOG.md
+
+      - name: Create release PR
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          # Checks on PRs opened with GITHUB_TOKEN wait for a maintainer to
+          # approve them. A RELEASE_PAT secret, if there is one, avoids that.
+          token: ${{ secrets.RELEASE_PAT || github.token }}
+          branch: prep-release-v${{ inputs.version }}
+          commit-message: "release: weval v${{ inputs.version }}"
+          title: "release: weval v${{ inputs.version }}"
+          signoff: true
+          body: |
+            Release prep for weval `v${{ inputs.version }}`.
+
+            - [ ] Review the `CHANGELOG.md` section for this release.
+
+            If the checks are waiting for approval (because GitHub Actions opened this PR), approve them from the checks section below.
+
+            Once this PR is merged, `tag-release.yml` tags the merge commit as `v${{ inputs.version }}`, and `release.yml` builds the binaries, creates the GitHub release, and publishes to crates.io and npm.
