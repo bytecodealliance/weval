@@ -20,7 +20,6 @@ async function runOnce() {
 
   core.info(`files: ${files}`);
   core.info(`name: ${name}`);
-  core.info(`token: ${token}`);
 
   const octokit = new github.GitHub(token);
 
@@ -69,7 +68,8 @@ async function runOnce() {
     owner,
     repo,
     tag_name: name,
-    prerelease: name === 'dev',
+    // `dev`, and versions like `v1.2.3-rc.0`.
+    prerelease: name === 'dev' || name.includes('-'),
   });
 
   // Upload all the relevant assets for this release as just general blobs.
