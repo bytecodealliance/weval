@@ -1,0 +1,39 @@
+name: Tag release
+
+# Tags a merged release PR (from create-release-pr.yml) and starts release.yml
+# on the tag.
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  tag-release:
+    if: >-
+      github.event.pull_request.merged
+      && startsWith(github.event.pull_request.head.ref, 'prep-release-v')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      # To create the tag.
+      contents: write
+      # To start release.yml.
+      actions: write
+    steps:
+      # The tag is created with GITHUB_TOKEN, and pushes made with that token
+      # don't trigger workflows, so release.yml is started explicitly.
+      - name: Tag release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          VERSION="${BRANCH#prep-release-v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release branch [$BRANCH]"
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$SHA"
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
