@@ -48,10 +48,9 @@ See the API in `include/weval.h` for more.
    `0.6.0-rc.0` for a prerelease). It opens a PR that bumps the version in
    `Cargo.toml`, `Cargo.lock` and `npm/weval/`, and updates `CHANGELOG.md`.
 2. Review and merge the PR.
-3. [Tag release](.github/workflows/tag-release.yml) then tags the merge commit
-   as `v<version>` and starts the [Release](.github/workflows/release.yml)
-   workflow on it, which creates the GitHub release and publishes to crates.io
-   and npm.
+
+After merging the PR, the resulting commit is tagged, and the release workflow runs,
+which creates the relevant GitHub, crates.io and NPM releases.
 
 ### Further Details
 
