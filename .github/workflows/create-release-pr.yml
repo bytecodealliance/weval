@@ -43,7 +43,8 @@ jobs:
           cd npm/weval
           # The `version` script runs an `update.js` that doesn't exist.
           npm version "$VERSION" --no-git-tag-version --ignore-scripts
-          sed -i "s/^const TAG = \".*\";$/const TAG = \"v$VERSION\";/" index.js
+          # The platform packages have the same version as the main package.
+          npm pkg set $(node -p 'Object.keys(require("./package.json").optionalDependencies).map((n) => `optionalDependencies.${n}=${process.argv[1]}`).join(" ")' "$VERSION")
 
       - name: Update changelog
         env:

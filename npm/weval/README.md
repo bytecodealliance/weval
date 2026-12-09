@@ -11,10 +11,17 @@ $ npm install --save @bytecodealliance/weval
 ```
 
 ```js
-const execFile = require('child_process').execFile;
-const weval = require('@bytecodealliance/weval');
+import { execFile } from "node:child_process";
+import getWeval from "@bytecodealliance/weval";
 
-execFile(weval, ['-w', '-i', 'snapshot.wasm', '-o', 'wevaled.wasm'], (err, stdout) => {
-	console.log(stdout);
+const weval = await getWeval();
+
+execFile(weval, ["weval", "-w", "-i", "program.wasm", "-o", "wevaled.wasm"], (err, stdout) => {
+  console.log(stdout);
 });
 ```
+
+The weval binary for each platform is in a separate package, for example
+`@bytecodealliance/weval-linux-x64`. This package has those packages as
+`optionalDependencies`, and npm installs only the one for your platform. Do not
+install with `--omit=optional` or `--no-optional`.

@@ -3,6 +3,7 @@ target/
 .*.swp
 *.wasm
 *.js
+!npm/**/*.js
 cache.db
 npm/weval/package-lock.json
 **/node_modules
