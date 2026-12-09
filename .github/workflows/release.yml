@@ -119,7 +119,8 @@ jobs:
       # automatically publish a tag release or update `dev` with this `sha`.
       # Note that `continue-on-error` is set for `dev` so if this hits a bug we
       # can go back and fetch and upload the release ourselves. Tag releases
-      # must succeed, since the npm package downloads its binary from them.
+      # must succeed, so that crates.io and npm do not get a release that is
+      # not on GitHub.
       - name: Publish Release
         uses: ./.github/actions/github-release
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -164,9 +165,6 @@ jobs:
       contents: read
       # For trusted publishing.
       id-token: write
-    defaults:
-      run:
-        working-directory: npm/weval
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,13 +174,67 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: bins-*
+          path: dist
+          merge-multiple: true
       - name: Check the package matches the tag
-        run: |
-          test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-          grep -qxF "const TAG = \"$GITHUB_REF_NAME\";" index.js
+        run: test "v$(node -p 'require("./npm/weval/package.json").version')" = "$GITHUB_REF_NAME"
+      # Also checks that the optionalDependencies of the main package match
+      # its version.
+      - name: Build the platform packages
+        run: node npm/build-platform-packages.js dist "$RUNNER_TEMP/npm"
+      # The platform packages go first, so that the main package does not
+      # depend on packages that are not on npm yet. A package version that is
+      # already on npm is skipped, so that a failed run can be run again.
       - name: Publish to npm
         env:
           DRY_RUN: ${{ github.repository != 'bytecodealliance/weval' && '--dry-run' || '' }}
           # Keep prereleases (ex. `v0.6.0-rc.0`) off the `latest` dist-tag.
           DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
-        run: npm publish --access public --tag "$DIST_TAG" $DRY_RUN
+        run: |
+          for dir in "$RUNNER_TEMP"/npm/* "$PWD/npm/weval"; do
+            name=$(node -p 'require(process.argv[1]).name' "$dir/package.json")
+            version=$(node -p 'require(process.argv[1]).version' "$dir/package.json")
+            if [ -n "$(npm view "$name@$version" version 2>/dev/null)" ]; then
+              echo "$name@$version is already on npm, skipping"
+              continue
+            fi
+            npm publish "$dir" --access public --tag "$DIST_TAG" $DRY_RUN
+          done
+
+  # Packs the npm packages, installs them, and runs weval from them.
+  test-npm:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: bins-*
+          path: dist
+          merge-multiple: true
+      - name: Build and pack the npm packages
+        run: |
+          node npm/build-platform-packages.js dist "$RUNNER_TEMP/npm"
+          mkdir "$RUNNER_TEMP/tgz"
+          npm pack "$PWD/npm/weval" "$RUNNER_TEMP"/npm/* --pack-destination "$RUNNER_TEMP/tgz"
+      - name: Install the packages and run weval
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir app
+          cd app
+          npm init -y
+          npm install ../tgz/bytecodealliance-weval-[0-9]*.tgz ../tgz/bytecodealliance-weval-linux-x64-*.tgz
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import getWeval from "@bytecodealliance/weval";
+            execFileSync(await getWeval(), ["--version"], { stdio: "inherit" });
+          '

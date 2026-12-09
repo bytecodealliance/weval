@@ -6,11 +6,14 @@
   "scripts": {
     "version": "node ./update.js $npm_package_version"
   },
-  "dependencies": {
-    "@napi-rs/tar": "^1.1.3",
-    "fflate": "^0.8.3"
-  },
   "main": "index.js",
+  "optionalDependencies": {
+    "@bytecodealliance/weval-darwin-arm64": "0.5.1",
+    "@bytecodealliance/weval-darwin-x64": "0.5.1",
+    "@bytecodealliance/weval-linux-arm64": "0.5.1",
+    "@bytecodealliance/weval-linux-x64": "0.5.1",
+    "@bytecodealliance/weval-win32-x64": "0.5.1"
+  },
   "engines": {
     "node": ">=18"
   },

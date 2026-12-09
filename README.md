@@ -52,6 +52,23 @@ See the API in `include/weval.h` for more.
 After merging the PR, the resulting commit is tagged, and the release workflow runs,
 which creates the relevant GitHub, crates.io and NPM releases.
 
+The npm release is `@bytecodealliance/weval` and one package for each platform
+(ex. `@bytecodealliance/weval-linux-x64`) that contains the binary. The
+platforms are listed in `npm/weval/platforms.js`.
+
+#### Adding a platform package
+
+The release workflow publishes to npm with trusted publishing, and npm can
+configure a trusted publisher only for a package that exists. Thus, before the
+first release that includes a new platform package, a maintainer must:
+
+1. Make placeholder packages (version `0.0.0`, with no binary):
+   `node npm/build-platform-packages.js --placeholder <out-dir>`
+2. Publish the placeholder of each new package:
+   `npm publish <out-dir>/weval-<os>-<cpu> --access public`
+3. On npmjs.com, add a trusted publisher to each new package, for the
+   `bytecodealliance/weval` repository and the `release.yml` workflow.
+
 ### Further Details
 
 The theory behind weval is described in the author's blog post
