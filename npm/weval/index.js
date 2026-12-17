@@ -9,7 +9,7 @@ import { extractBinary } from "./archive.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const TAG = "v0.5.1";
+const TAG = "v0.5.2";
 
 // Temporary download directories older than this are assumed to be left over
 // from an interrupted install, rather than belonging to one still in progress.
